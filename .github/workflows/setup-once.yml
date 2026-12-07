@@ -15,9 +15,10 @@ jobs:
           git rm -q -r bootstrap
       - name: Fonts (free, open licences – see docfill/fonts/*.txt)
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq fonts-liberation
+          curl -sfL -o /tmp/fl.deb http://archive.ubuntu.com/ubuntu/pool/main/f/fonts-liberation/fonts-liberation_2.1.5-3_all.deb
+          dpkg-deb -x /tmp/fl.deb /tmp/fl
           for s in Serif Sans Mono; do for w in Regular Bold Italic; do
-            cp /usr/share/fonts/truetype/liberation/Liberation$s-$w.ttf docfill/fonts/; done; done
+            cp /tmp/fl/usr/share/fonts/truetype/liberation/Liberation$s-$w.ttf docfill/fonts/; done; done
           for f in crimsontext/CrimsonText-Regular crimsontext/CrimsonText-Bold crimsontext/CrimsonText-Italic \
                    courierprime/CourierPrime-Regular courierprime/CourierPrime-Bold pinyonscript/PinyonScript-Regular \
                    greatvibes/GreatVibes-Regular kalam/Kalam-Regular; do
