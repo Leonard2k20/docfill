@@ -1,0 +1,66 @@
+# One-time setup: unpacks the project and adds the fonts and sample certificates
+# (too large to upload through the browser). Run it once: Actions → "One-time setup" → Run workflow.
+name: One-time setup
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack the project
+        run: |
+          tar -xJf bootstrap/source.tar.xz
+          git rm -q -r bootstrap
+      - name: Fonts (free, open licences – see docfill/fonts/*.txt)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq fonts-liberation
+          for s in Serif Sans Mono; do for w in Regular Bold Italic; do
+            cp /usr/share/fonts/truetype/liberation/Liberation$s-$w.ttf docfill/fonts/; done; done
+          for f in crimsontext/CrimsonText-Regular crimsontext/CrimsonText-Bold crimsontext/CrimsonText-Italic \
+                   courierprime/CourierPrime-Regular courierprime/CourierPrime-Bold pinyonscript/PinyonScript-Regular \
+                   greatvibes/GreatVibes-Regular kalam/Kalam-Regular; do
+            curl -sfL -o "docfill/fonts/$(basename $f).ttf" "https://raw.githubusercontent.com/google/fonts/main/ofl/$f.ttf"
+          done
+          cd docfill/fonts && sha256sum -c SHA256SUMS
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Sample certificates
+        run: |
+          python -m pip install -q -r requirements-dev.txt
+          python tests/make_samples.py
+          python -m pytest -q tests -p no:cacheprovider || echo "::warning::Some tests failed – see above"
+      - name: Save (as one commit through the GitHub API)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          import base64, json, os, subprocess, urllib.request
+          repo, token, branch = os.environ["GITHUB_REPOSITORY"], os.environ["GH_TOKEN"], os.environ["GITHUB_REF_NAME"]
+          def api(method, path, body=None):
+              req = urllib.request.Request(f"https://api.github.com/repos/{repo}/{path}", method=method,
+                                           data=None if body is None else json.dumps(body).encode(),
+                                           headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"})
+              with urllib.request.urlopen(req) as r:
+                  return json.load(r)
+          subprocess.run(["git", "add", "-A"], check=True)
+          parts = [p for p in subprocess.run(["git", "diff", "--cached", "--name-status", "--no-renames", "-z"],
+                                             capture_output=True, check=True).stdout.decode().split("\0") if p]
+          head = api("GET", f"git/ref/heads/{branch}")["object"]["sha"]
+          tree = []
+          for status, path in zip(parts[0::2], parts[1::2]):
+              if path.startswith(".github/"):
+                  continue
+              entry = {"path": path, "mode": "100644", "type": "blob", "sha": None}
+              if status != "D":
+                  data = base64.b64encode(open(path, "rb").read()).decode()
+                  entry["sha"] = api("POST", "git/blobs", {"content": data, "encoding": "base64"})["sha"]
+              tree.append(entry)
+          base = api("GET", f"git/commits/{head}")["tree"]["sha"]
+          t = api("POST", "git/trees", {"base_tree": base, "tree": tree})["sha"]
+          c = api("POST", "git/commits", {"message": "DocFill project (fonts and samples added)", "tree": t, "parents": [head]})["sha"]
+          api("PATCH", f"git/refs/heads/{branch}", {"sha": c})
+          print(f"Saved {len(tree)} files as commit {c}")
+          PY

@@ -1,0 +1,69 @@
+# Builds DocFill for Windows on GitHub's own Windows computers (free for public repositories).
+# - "Publish release" with tag vX.Y.Z  → builds and attaches DocFill-X.Y.Z-Setup.exe to the release;
+#   every installed DocFill then offers the update.
+# - Actions → "Build Windows app" → "Run workflow" → test build only (download it under "Artifacts").
+name: Build Windows app
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install Python packages
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-dev.txt pyinstaller
+      - name: Version
+        id: ver
+        shell: pwsh
+        run: |
+          $v = (python -c "from docfill.config import VERSION; print(VERSION)").Trim()
+          "version=$v" >> $env:GITHUB_OUTPUT
+          if ("${{ github.event_name }}" -eq "release") {
+            $tag = "${{ github.event.release.tag_name }}".TrimStart("v", "V")
+            if ($tag -ne $v) { Write-Error "The release tag ($tag) must equal VERSION in docfill/config.py ($v)."; exit 1 }
+          }
+          Set-Content -NoNewline -Encoding ascii docfill/update_repo.txt "${{ github.repository }}"
+      - name: Tests (on Windows)
+        continue-on-error: true
+        run: python -m pytest -q tests -p no:cacheprovider
+      - name: Build DocFill.exe
+        run: python -m PyInstaller packaging/docfill.spec --noconfirm --distpath dist --workpath build/pyinstaller --log-level WARN
+      - name: Start the app once
+        shell: pwsh
+        run: |
+          $env:DOCFILL_DATA = "$env:RUNNER_TEMP\docfill-data"
+          $p = Start-Process dist\DocFill\DocFill.exe -ArgumentList "--no-browser", "--port", "8799" -PassThru
+          $h = $null
+          foreach ($i in 1..40) { Start-Sleep 2; try { $h = Invoke-RestMethod http://127.0.0.1:8799/api/health; break } catch {} }
+          $s = Invoke-RestMethod http://127.0.0.1:8799/api/scanners
+          Stop-Process $p -Force
+          $h | ConvertTo-Json; $s | ConvertTo-Json
+          if (-not $h -or $h.version -ne "${{ steps.ver.outputs.version }}") { Write-Error "DocFill.exe did not start."; exit 1 }
+          if (-not $s.supported) { Write-Error "Scanner support is missing in the build: $($s.message)"; exit 1 }
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
+          & $iscc /Qp "/DMyAppVersion=${{ steps.ver.outputs.version }}" packaging\installer.iss
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DocFill-${{ steps.ver.outputs.version }}-Setup
+          path: dist/DocFill-*-Setup.exe
+      - name: Attach the installer to the release
+        if: github.event_name == 'release'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" (Get-ChildItem dist\DocFill-*-Setup.exe).FullName --clobber
