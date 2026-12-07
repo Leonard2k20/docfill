@@ -1,0 +1,12 @@
+# DocFill runtime dependencies (Python 3.10 – 3.13, Windows 10/11 64-bit)
+fastapi>=0.110
+uvicorn>=0.27
+python-multipart>=0.0.9
+pymupdf>=1.24
+opencv-python>=4.8
+numpy>=1.24
+pillow>=10.0
+rapidocr_onnxruntime>=1.2
+pytesseract>=0.3.10
+pillow-heif>=0.16
+pywin32>=306; sys_platform == "win32"

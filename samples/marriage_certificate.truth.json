@@ -1,0 +1,152 @@
+{
+ "page_mm": [
+  297,
+  210
+ ],
+ "fields": [
+  {
+   "name": "Full name (groom)",
+   "kind": "cell",
+   "x": 90,
+   "y": 61,
+   "w": 93.5,
+   "h": 11
+  },
+  {
+   "name": "Full name (bride)",
+   "kind": "cell",
+   "x": 183.5,
+   "y": 61,
+   "w": 93.5,
+   "h": 11
+  },
+  {
+   "name": "Date of birth (groom)",
+   "kind": "cell",
+   "x": 90,
+   "y": 72,
+   "w": 93.5,
+   "h": 11
+  },
+  {
+   "name": "Date of birth (bride)",
+   "kind": "cell",
+   "x": 183.5,
+   "y": 72,
+   "w": 93.5,
+   "h": 11
+  },
+  {
+   "name": "Place of birth (groom)",
+   "kind": "cell",
+   "x": 90,
+   "y": 83,
+   "w": 93.5,
+   "h": 11
+  },
+  {
+   "name": "Place of birth (bride)",
+   "kind": "cell",
+   "x": 183.5,
+   "y": 83,
+   "w": 93.5,
+   "h": 11
+  },
+  {
+   "name": "Residence (groom)",
+   "kind": "cell",
+   "x": 90,
+   "y": 94,
+   "w": 93.5,
+   "h": 11
+  },
+  {
+   "name": "Residence (bride)",
+   "kind": "cell",
+   "x": 183.5,
+   "y": 94,
+   "w": 93.5,
+   "h": 11
+  },
+  {
+   "name": "Father (groom)",
+   "kind": "cell",
+   "x": 90,
+   "y": 105,
+   "w": 93.5,
+   "h": 11
+  },
+  {
+   "name": "Father (bride)",
+   "kind": "cell",
+   "x": 183.5,
+   "y": 105,
+   "w": 93.5,
+   "h": 11
+  },
+  {
+   "name": "Mother (groom)",
+   "kind": "cell",
+   "x": 90,
+   "y": 116,
+   "w": 93.5,
+   "h": 11
+  },
+  {
+   "name": "Mother (bride)",
+   "kind": "cell",
+   "x": 183.5,
+   "y": 116,
+   "w": 93.5,
+   "h": 11
+  },
+  {
+   "name": "Date of marriage",
+   "kind": "line",
+   "x": 49.36473795572917,
+   "y": 136.2,
+   "w": 90.63526204427083,
+   "h": 6
+  },
+  {
+   "name": "Church",
+   "kind": "line",
+   "x": 164.5019070095486,
+   "y": 136.2,
+   "w": 112.4980929904514,
+   "h": 6
+  },
+  {
+   "name": "Witness 1",
+   "kind": "line",
+   "x": 38.81258273654514,
+   "y": 149.2,
+   "w": 101.18741726345486,
+   "h": 6
+  },
+  {
+   "name": "Witness 2",
+   "kind": "line",
+   "x": 150,
+   "y": 149.2,
+   "w": 127,
+   "h": 6
+  },
+  {
+   "name": "Officiant",
+   "kind": "line",
+   "x": 37.084522840711806,
+   "y": 162.2,
+   "w": 102.9154771592882,
+   "h": 6
+  },
+  {
+   "name": "Place, date",
+   "kind": "line",
+   "x": 169.88504096137152,
+   "y": 162.2,
+   "w": 107.11495903862848,
+   "h": 6
+  }
+ ]
+}

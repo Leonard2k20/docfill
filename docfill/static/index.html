@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DocFill</title>
+<link rel="stylesheet" href="/static/app.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect x='5' y='2' width='22' height='28' rx='3' fill='%231f5f8b'/><rect x='9' y='9' width='14' height='2' fill='white'/><rect x='9' y='15' width='14' height='2' fill='white'/><rect x='9' y='21' width='9' height='2' fill='white'/></svg>">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand" id="brand" title="Forms">
+    <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><rect x="5" y="2" width="22" height="28" rx="3" fill="currentColor"/><rect x="9" y="9" width="14" height="2" fill="#fff"/><rect x="9" y="15" width="14" height="2" fill="#fff"/><rect x="9" y="21" width="9" height="2" fill="#fff"/></svg>
+    <span>DocFill</span>
+  </div>
+  <nav class="mainnav" id="mainnav">
+    <button data-view="forms">Forms</button>
+    <button data-view="register">Register</button>
+    <button data-view="settings">Printer &amp; settings</button>
+  </nav>
+  <div class="topbar-right"><span class="save-state" id="saveState"></span><button class="scan-chip" id="scanChip" hidden></button></div>
+</header>
+
+<div class="update-bar" id="updateBar" hidden>
+  <span id="updateText"></span>
+  <button class="btn primary small" id="btnUpdateNow">Update now</button>
+  <button class="btn ghost small" id="btnUpdateLater">Later</button>
+</div>
+<main id="app">
+  <!-- ============================== FORMS ============================== -->
+  <section id="view-forms" class="view">
+    <div class="lib-head">
+      <div>
+        <h1>Which certificate do you want to fill in?</h1>
+        <p class="muted">Each form is scanned once. After that: choose it, type the details, print onto the original certificate.</p>
+      </div>
+      <div class="lib-actions">
+        <button class="btn big" id="btnScanNew" hidden>Scan a new form</button>
+        <button class="btn primary big" id="btnNew">+ Add a form</button>
+      </div>
+    </div>
+    <div class="cards" id="tplList"></div>
+  </section>
+
+  <!-- ============================== ADD FORM ============================== -->
+  <section id="view-upload" class="view" hidden>
+    <div class="narrow">
+      <h1>Add a form</h1>
+      <p class="muted">Scan or photograph an <b>empty</b> certificate (or use the PDF). DocFill finds the empty boxes and lines by itself.</p>
+      <label class="drop" id="drop">
+        <input type="file" id="fileInput" accept=".pdf,.jpg,.jpeg,.png,.tif,.tiff,.bmp,.webp,.heic,.heif" multiple hidden>
+        <div class="drop-inner">
+          <div class="drop-icon">⬆</div>
+          <div><b>Drop the file here</b> or click to choose</div>
+          <div class="muted small">Two or more pages? Select all page files at once (Ctrl+click) – they become one form.</div>
+          <div class="muted small" id="fileName">PDF, JPG, PNG, TIFF or HEIC</div>
+        </div>
+      </label>
+      <div class="scan-box" id="scanBox" hidden>
+        <div class="scan-head"><b>Or scan it now</b><span class="muted small" id="scanMsg"></span></div>
+        <div class="scan-row">
+          <label>Scanner<select id="scanDev"></select></label>
+          <label>Paper<select id="scanPaper">
+            <option value="A4|p">A4 portrait</option><option value="A4|l">A4 landscape</option>
+            <option value="A5|p">A5 portrait</option><option value="A5|l">A5 landscape</option>
+            <option value="A3|p">A3 portrait</option><option value="Letter|p">Letter</option><option value="Legal|p">Legal</option>
+          </select></label>
+          <label>Colour<select id="scanColor"><option value="1">Colour</option><option value="0">Grey</option></select></label>
+          <button class="btn primary" id="btnScan">Scan page</button>
+          <button class="btn ghost" id="btnScanRefresh" title="Look for scanners again">↻</button>
+        </div>
+        <p class="muted small">Put the certificate face down on the glass, in the corner with the arrow. For two pages: scan page 1, then page 2.</p>
+        <div class="scan-pages" id="scanPages"></div>
+      </div>
+      <div class="grid2">
+        <label>Name of the form<input id="upName" placeholder="e.g. Baptism certificate St. Example"></label>
+        <label>Type
+          <select id="upType">
+            <option>Baptism certificate</option><option>Marriage certificate</option>
+            <option>Confirmation certificate</option><option>First Communion certificate</option>
+            <option>Birth certificate</option><option>Death certificate</option><option>Other</option>
+          </select>
+        </label>
+      </div>
+      <details class="options">
+        <summary>Scan options (only if the result is not good)</summary>
+        <div class="grid2">
+          <label class="check"><input type="checkbox" id="optPersp" checked> Correct photo perspective</label>
+          <label class="check"><input type="checkbox" id="optDeskew" checked> Straighten tilted scans</label>
+          <label>Rotate<select id="optRotate"><option value="0">No rotation</option><option value="90">90° clockwise</option><option value="180">180°</option><option value="270">90° counter-clockwise</option></select></label>
+          <label>Even out lighting<select id="optClean"><option value="auto">Automatic (photos)</option><option value="on">Always</option><option value="off">Never</option></select></label>
+        </div>
+      </details>
+      <div class="actions">
+        <button class="btn primary big" id="btnAnalyze" disabled>Add form</button>
+        <button class="btn big ghost" id="btnUploadCancel">Cancel</button>
+      </div>
+      <div id="analyzeBusy" class="busy" hidden><div class="spinner"></div><div><b>Reading the form…</b><div class="muted small">Finding the empty boxes, lines and labels. A few seconds.</div></div></div>
+    </div>
+  </section>
+
+  <!-- ============================== REGISTER ============================== -->
+  <section id="view-register" class="view" hidden>
+    <div class="reg-card">
+      <div class="reg-head">
+        <div class="reg-title">
+          <svg viewBox="0 0 48 48" width="52" height="52" aria-hidden="true"><circle cx="18" cy="15" r="8" fill="currentColor"/><path d="M3 40c0-8.3 6.7-14 15-14s15 5.7 15 14v2H3z" fill="currentColor"/><circle cx="34" cy="17" r="6" fill="currentColor" opacity=".75"/><path d="M30 27.5c1.3-.3 2.6-.5 4-.5 6.6 0 11 4.6 11 11v2H35.5c-.3-5-2.3-9.5-5.5-12.5z" fill="currentColor" opacity=".75"/></svg>
+          <div>
+            <h1>Register</h1>
+            <p class="muted">Everyone you filled in a certificate for – data and finished PDF</p>
+          </div>
+        </div>
+        <div class="reg-head-actions">
+          <button class="btn" id="btnCsv" title="Export the shown entries as a table for Excel">Export</button>
+          <button class="btn primary big" id="btnNewCert">＋ New certificate</button>
+        </div>
+      </div>
+      <div class="reg-filters">
+        <label class="search-box"><svg viewBox="0 0 24 24" width="20" height="20"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15.5 15.5 21 21" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <input type="search" id="regSearch" placeholder="Search by name, surname, date, place, parents…"></label>
+        <select id="regForm"><option value="">All forms</option></select>
+        <select id="regStatus"><option value="">All statuses</option><option value="printed">Printed</option><option value="open">Not printed yet</option></select>
+        <select id="regWhen"><option value="">Saved any time</option><option value="1">Today</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="365">Last 12 months</option></select>
+        <button class="btn" id="regReset"><svg viewBox="0 0 24 24" width="16" height="16"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg> Reset</button>
+      </div>
+      <div class="bulk-bar" id="bulkBar" hidden>
+        <span id="bulkCount"></span>
+        <button class="btn small" id="bulkExport">Export selected</button>
+        <button class="btn small danger-ghost" id="bulkDelete">Delete selected</button>
+      </div>
+      <div class="reg-table-wrap">
+        <table class="reg-table" id="regTable">
+          <thead><tr>
+            <th class="cb"><input type="checkbox" id="regAll" title="Select all on this page"></th>
+            <th>Person</th><th>Certificate</th><th>Details</th><th>Status</th><th>Last change</th><th class="act">Actions</th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div class="reg-foot">
+        <div class="reg-foot-left"><select id="regPageSize"><option>10</option><option>25</option><option>50</option><option>100</option></select><span class="muted" id="regShowing"></span></div>
+        <div class="pager" id="regPager"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== SETTINGS ============================== -->
+  <section id="view-settings" class="view" hidden>
+    <div class="narrow">
+      <h1>Printer &amp; settings</h1>
+      <div class="card">
+        <h3>Printer alignment – do this once per printer</h3>
+        <p class="muted small">Printers shift the print by 1–3 mm. On a pre-printed certificate that is visible, so DocFill measures it once and corrects it on every print.</p>
+        <ol class="small steps">
+          <li>Paper size of your certificates: <select id="calPaper"></select></li>
+          <li><button class="btn" id="btnCalPdf">Open the alignment page</button> and print it on plain paper of that size – print setting <b>Actual size / 100 %</b>.</li>
+          <li>With a ruler, measure from the <b>left</b> and from the <b>top</b> paper edge to the centre of the crosses <b>A</b> and <b>C</b> (in mm).</li>
+        </ol>
+        <div class="grid4">
+          <label>A from left<input type="text" inputmode="decimal" id="calAx" placeholder="20.0"></label>
+          <label>A from top<input type="text" inputmode="decimal" id="calAy" placeholder="20.0"></label>
+          <label>C from left<input type="text" inputmode="decimal" id="calCx"></label>
+          <label>C from top<input type="text" inputmode="decimal" id="calCy"></label>
+        </div>
+        <div class="grid2">
+          <label>Printer name<input id="calName" placeholder="e.g. Office printer"></label>
+          <div class="actions-inline"><button class="btn primary" id="btnCalSave">Save alignment</button></div>
+        </div>
+        <ul class="profiles" id="profileList"></ul>
+      </div>
+      <div class="card">
+        <h3>Updates</h3>
+        <p class="small" id="updInfo"></p>
+        <label class="check"><input type="checkbox" id="updAuto"> Look for a new version when DocFill starts</label>
+        <div class="actions-inline"><button class="btn" id="btnUpdCheck">Check for updates now</button></div>
+      </div>
+      <div class="card">
+        <h3>Data &amp; backup</h3>
+        <p class="small" id="dataInfo"></p>
+        <p class="muted small">To back up everything (forms, register, printer settings), copy this folder, e.g. to a USB stick.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== EDITOR ============================== -->
+  <section id="view-editor" class="view editor" hidden>
+    <div class="editor-main">
+      <div class="toolbar">
+        <div class="tb-group">
+          <button class="btn ghost" id="btnBack" title="Back to the forms">←</button>
+          <div class="ed-title"><span class="muted small" id="edForm"></span><input id="recTitle" class="title-input" placeholder="Title (filled in automatically)"></div>
+        </div>
+        <div class="tb-group" id="tbDesign" hidden>
+          <button class="btn" id="btnAddField" title="Draw a new field (A)">＋ Field</button>
+          <button class="btn" id="btnDupField" title="Duplicate (Ctrl+D)">Duplicate</button>
+          <button class="btn danger-ghost" id="btnDelField" title="Delete (Del)">Delete</button>
+          <button class="btn" id="btnUndo" title="Undo (Ctrl+Z)">↶</button>
+          <button class="btn" id="btnRedo" title="Redo (Ctrl+Y)">↷</button>
+        </div>
+        <div class="tb-group">
+          <select id="pageSel" title="Page"></select>
+          <button class="btn" id="btnZoomOut" title="Zoom out (Ctrl + wheel)">−</button>
+          <span id="zoomLabel" class="zoom-label">100%</span>
+          <button class="btn" id="btnZoomIn" title="Zoom in">+</button>
+          <button class="btn" id="btnZoomFit" title="Fit width">Fit</button>
+        </div>
+        <div class="tb-group tb-right">
+          <button class="btn" id="btnAdjust" title="Move, resize, add or remove fields of this form">Adjust fields</button>
+          <button class="btn" id="btnFromRegister" title="Copy details from a saved certificate">Fill from register…</button>
+          <button class="btn" id="btnSave">Save</button>
+          <button class="btn primary" id="btnPrint">Print…</button>
+        </div>
+      </div>
+      <div class="banner" id="banner" hidden></div>
+      <div class="canvas-wrap" id="canvasWrap">
+        <div class="page" id="page">
+          <img id="pageImg" alt="" draggable="false">
+          <svg id="textLayer" xmlns="http://www.w3.org/2000/svg"></svg>
+          <div id="boxLayer"></div>
+          <div id="marquee" hidden></div>
+        </div>
+      </div>
+      <div class="statusbar"><span id="cursorPos"></span><span id="statusMsg" class="muted"></span></div>
+    </div>
+
+    <aside class="sidebar" id="sidebar">
+      <!-- fill mode -->
+      <div id="fillPanel" class="tab">
+        <div class="side-note muted small">Type here or click a box on the form. <b>Tab</b> = next field. Earlier entries are suggested while you type.</div>
+        <div id="fillList" class="field-list"></div>
+        <datalist id="sugg"></datalist>
+      </div>
+      <!-- adjust mode -->
+      <div id="designPanel" hidden>
+        <div class="tabs" id="sideTabs">
+          <button data-tab="fields" class="active">Fields</button>
+          <button data-tab="props" id="tabPropsBtn">Properties</button>
+          <button data-tab="page">Page</button>
+        </div>
+        <div class="tab" id="tab-fields"><div id="fieldList" class="field-list"></div></div>
+        <div class="tab" id="tab-props" hidden>
+          <div id="propsEmpty" class="muted pad">Click a field on the form (Shift+click selects several).</div>
+          <form id="props" class="props" hidden autocomplete="off">
+            <div class="multi-note muted small" id="multiNote" hidden></div>
+            <label class="span2">Name (shown in the list)<input name="name"></label>
+            <label>Type
+              <select name="kind"><option value="text">Single line</option><option value="multiline">Several lines</option><option value="checkbox">Checkbox (✕)</option></select>
+            </label>
+            <label>Pre-filled value<input name="default"></label>
+            <fieldset class="span2"><legend>Position &amp; size (mm)</legend>
+              <div class="grid4">
+                <label>X<input name="x" type="number" step="0.1"></label>
+                <label>Y<input name="y" type="number" step="0.1"></label>
+                <label>Width<input name="w" type="number" step="0.1" min="1"></label>
+                <label>Height<input name="h" type="number" step="0.1" min="1"></label>
+              </div>
+            </fieldset>
+            <fieldset class="span2"><legend>Text</legend>
+              <div class="font-row">
+                <select name="font" id="fontSel"></select>
+                <button type="button" class="btn" id="btnMatchFont" title="Drag a rectangle around printed text on the form">Same as form…</button>
+              </div>
+              <div class="grid2 tight">
+                <label>Size (pt)<input name="size" type="number" step="0.25" min="2"></label>
+                <label>Colour<span class="color-row"><input name="color" type="color"><input name="colorHex" class="hex" maxlength="7"></span></label>
+                <label>Letter spacing (pt)<input name="letter_spacing" type="number" step="0.1"></label>
+                <label>Line height<input name="line_height" type="number" step="0.05" min="0.6"></label>
+              </div>
+              <div id="matchResults" class="match-results" hidden></div>
+              <label class="upload-font">Add a font (.ttf/.otf)<input type="file" id="fontUpload" accept=".ttf,.otf,.ttc"></label>
+            </fieldset>
+            <fieldset class="span2"><legend>Alignment</legend>
+              <div class="seg" id="alignSeg"><button type="button" data-v="left">Left</button><button type="button" data-v="center">Centre</button><button type="button" data-v="right">Right</button></div>
+              <div class="grid4">
+                <label class="span2">Vertical
+                  <select name="valign"><option value="baseline">On the line</option><option value="middle">Centred in box</option><option value="top">Top of box</option></select>
+                </label>
+                <label>Above line (mm)<input name="baseline_offset" type="number" step="0.1"></label>
+                <label>Side gap (mm)<input name="padding" type="number" step="0.1" min="0"></label>
+              </div>
+              <label class="check"><input type="checkbox" name="auto_shrink"> Make text smaller if it does not fit</label>
+            </fieldset>
+            <div class="span2 prop-actions"><button type="button" class="btn" id="btnStyleAll">Use this text style for all fields</button></div>
+          </form>
+        </div>
+        <div class="tab" id="tab-page" hidden>
+          <div class="pad">
+            <h3>Paper size</h3>
+            <div class="grid2">
+              <label>Format<select id="pgFormat"></select></label>
+              <label>Orientation<select id="pgOrient"><option value="p">Portrait</option><option value="l">Landscape</option></select></label>
+              <label>Width (mm)<input type="number" id="pgW" step="0.1"></label>
+              <label>Height (mm)<input type="number" id="pgH" step="0.1"></label>
+            </div>
+            <p class="muted small" id="pgNote"></p>
+            <h3>Form</h3>
+            <label>Name<input id="tplName"></label>
+            <label>Type<input id="tplType"></label>
+            <div class="stack">
+              <button class="btn" id="btnReanalyze">Read the form again</button>
+              <label>Copy the fields from another form<select id="importSel"><option value="">Choose…</option></select></label>
+            </div>
+          </div>
+        </div>
+        <div class="design-foot"><button class="btn primary" id="btnDoneAdjust">Done adjusting</button></div>
+      </div>
+    </aside>
+  </section>
+</main>
+
+<div id="toast" class="toast" hidden></div>
+<div id="modal" class="modal" hidden><div class="modal-box" id="modalBox"><div id="modalBody"></div><div class="actions" id="modalActions"></div></div></div>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
