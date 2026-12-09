@@ -58,11 +58,13 @@ jobs:
           & $iscc /Qp "/DMyAppVersion=${{ steps.ver.outputs.version }}" packaging\installer.iss
           if ($LASTEXITCODE -ne 0) { exit 1 }
       - name: Install the Setup and start the installed app
+        timeout-minutes: 8
         shell: pwsh
         run: |
           $setup = (Get-ChildItem dist\DocFill-*-Setup.exe).FullName
           $dir = "$env:RUNNER_TEMP\DocFill-installed"
-          $p = Start-Process $setup -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/DIR=$dir" -PassThru -Wait
+          $p = Start-Process $setup -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/DIR=$dir" -PassThru
+          $p.WaitForExit()   # only the Setup itself, not the DocFill it starts afterwards
           if ($p.ExitCode -ne 0) { Write-Error "The Setup failed (exit code $($p.ExitCode))."; exit 1 }
           Start-Sleep 5
           Get-Process DocFill -ErrorAction SilentlyContinue | Stop-Process -Force
@@ -77,7 +79,7 @@ jobs:
           if (-not $h) { Write-Error "The installed DocFill did not start."; exit 1 }
           if (-not $u -or $u.repo -ne "${{ github.repository }}" -or -not $u.can_install) { Write-Error "Updates are not set up correctly in the installed app."; exit 1 }
           $un = Get-ChildItem "$dir\unins*.exe" | Select-Object -First 1
-          if ($un) { Start-Process $un.FullName -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES" -Wait }
+          if ($un) { $q = Start-Process $un.FullName -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES" -PassThru; $q.WaitForExit() }
           Write-Host "Installed app started, version $($h.version), updates from $($u.repo)."
       - uses: actions/upload-artifact@v4
         with:
