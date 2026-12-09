@@ -57,6 +57,28 @@ jobs:
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
           & $iscc /Qp "/DMyAppVersion=${{ steps.ver.outputs.version }}" packaging\installer.iss
           if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: Install the Setup and start the installed app
+        shell: pwsh
+        run: |
+          $setup = (Get-ChildItem dist\DocFill-*-Setup.exe).FullName
+          $dir = "$env:RUNNER_TEMP\DocFill-installed"
+          $p = Start-Process $setup -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/DIR=$dir" -PassThru -Wait
+          if ($p.ExitCode -ne 0) { Write-Error "The Setup failed (exit code $($p.ExitCode))."; exit 1 }
+          Start-Sleep 5
+          Get-Process DocFill -ErrorAction SilentlyContinue | Stop-Process -Force
+          if (-not (Test-Path "$dir\DocFill.exe")) { Write-Error "DocFill.exe was not installed."; exit 1 }
+          $env:DOCFILL_DATA = "$env:RUNNER_TEMP\docfill-data-installed"
+          $a = Start-Process "$dir\DocFill.exe" -ArgumentList "--no-browser", "--port", "8798" -PassThru
+          $h = $null
+          foreach ($i in 1..40) { Start-Sleep 2; try { $h = Invoke-RestMethod http://127.0.0.1:8798/api/health; break } catch {} }
+          $u = $null; try { $u = Invoke-RestMethod http://127.0.0.1:8798/api/update/check } catch {}
+          Stop-Process $a -Force -ErrorAction SilentlyContinue
+          $h | ConvertTo-Json; $u | ConvertTo-Json
+          if (-not $h) { Write-Error "The installed DocFill did not start."; exit 1 }
+          if (-not $u -or $u.repo -ne "${{ github.repository }}" -or -not $u.can_install) { Write-Error "Updates are not set up correctly in the installed app."; exit 1 }
+          $un = Get-ChildItem "$dir\unins*.exe" | Select-Object -First 1
+          if ($un) { Start-Process $un.FullName -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES" -Wait }
+          Write-Host "Installed app started, version $($h.version), updates from $($u.repo)."
       - uses: actions/upload-artifact@v4
         with:
           name: DocFill-${{ steps.ver.outputs.version }}-Setup
