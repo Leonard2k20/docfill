@@ -153,6 +153,14 @@ certificates stay in the register (searchable, exportable).
 | *Adjust fields:* Alt+Arrow | resize |
 | *Adjust fields:* `A`, Ctrl+D, Del, Ctrl+Z / Ctrl+Y | new field, duplicate, delete, undo / redo |
 
+### Signature and stamp
+
+1. **Printer & settings → Signature and stamp**: sign or stamp on white paper, then **Scan** or **Upload…** a photo. DocFill cuts out the ink; the paper becomes transparent.
+2. In a form, tick **Signature & stamp** (next to *Adjust fields*). Both appear at the bottom of the page: drag them to their place, drag a corner to resize. The position is saved with the form.
+3. While ticked, signature and stamp are included in everything – print, PDF and the copy in the register. Untick to leave them out.
+
+The images are kept in the data folder under `signature\`.
+
 ## 4. Printing onto pre-printed certificates exactly
 
 1. **Printer alignment, once per printer and paper size** (*Printer & settings*): choose the paper

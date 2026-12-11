@@ -349,3 +349,11 @@ def test_signature_and_stamp(tmp_path):
     assert len(pymupdf.open(stream=off, filetype="pdf")[0].get_image_info()) == 0
     c.put(f"/api/templates/{tid}", json={"sigstamp": {"on": False, "items": {}}})
     assert c.delete("/api/sigstamp/signature").json()["signature"]["present"] is False
+
+
+def test_update_launch_command():
+    """1.4.0 passed a list to Popen, so the Setup call reached cmd as start \\"\\" … and failed."""
+    from docfill import updater
+    line = updater._detached_command([r"C:\Users\Leo Test\AppData\Local\DocFill\updates\DocFill-1.4.2-Setup.exe", "/SILENT"])
+    assert line == r'cmd /c ping -n 4 127.0.0.1 >nul & "C:\Users\Leo Test\AppData\Local\DocFill\updates\DocFill-1.4.2-Setup.exe" /SILENT'
+    assert '\\"' not in line

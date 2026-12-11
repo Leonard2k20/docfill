@@ -173,6 +173,12 @@ def install(launch: Callable[[list[str]], None] | None = None,
 
 def _launch_detached(args: list[str]) -> None:
     # wait ~3 s so this DocFill has quit and its files can be replaced, then run the Setup
-    cmd = "ping -n 4 127.0.0.1 >nul & start \"\" " + subprocess.list2cmdline(args)
+    # One plain command line: passing a list would let Python re-quote it ("\"\""), which cmd
+    # cannot read ("Windows cannot find '\\'" in 1.4.0). cmd keeps the quotes around the Setup
+    # path because the line after /c does not start with a quote.
     flags = 0x08000000 | 0x00000008  # CREATE_NO_WINDOW | DETACHED_PROCESS
-    subprocess.Popen(["cmd", "/c", cmd], creationflags=flags, close_fds=True)  # noqa: S603,S607
+    subprocess.Popen(_detached_command(args), creationflags=flags, close_fds=True)  # noqa: S603
+
+
+def _detached_command(args: list[str]) -> str:
+    return "cmd /c ping -n 4 127.0.0.1 >nul & " + subprocess.list2cmdline(args)
