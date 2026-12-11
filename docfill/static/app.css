@@ -361,3 +361,23 @@ details.options summary { cursor: pointer; font-weight: 600; }
 .upd-notes { white-space: pre-wrap; max-height: 220px; overflow: auto; background: #f6f7f9; border-radius: 8px; padding: 10px 12px; font-size: 13px; }
 label.check { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
 label.check input { width: auto; }
+
+/* signature & stamp */
+.sig-toggle { display: inline-flex; flex-direction: row; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; }
+.sig-toggle input { margin: 0; }
+.sig-toggle.on { background: var(--accent-soft); border-color: var(--accent); }
+.sbox { position: absolute; cursor: move; border: 1px dashed rgba(42,122,184,.7); z-index: 2; }
+.sbox img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+.sbox .tag { position: absolute; left: -1px; bottom: 100%; font: 10.5px/1.2 var(--font); background: var(--field); color: #fff; padding: 1px 5px; border-radius: 3px 3px 0 0; white-space: nowrap; pointer-events: none; display: none; }
+.sbox:hover .tag, .sbox.sel .tag { display: block; }
+.sbox.sel { border: 1.5px solid var(--field-sel); }
+.sbox .handle { display: none; }
+.sbox:hover .handle, .sbox.sel .handle { display: block; }
+.sig-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 10px; }
+.sig-slot { border: 1px solid var(--line); border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+.sig-slot b { font-size: 13.5px; }
+.sig-prev { height: 110px; border-radius: 6px; display: flex; align-items: center; justify-content: center;
+  background: repeating-conic-gradient(#f1f1f1 0% 25%, #fff 0% 50%) 50% / 16px 16px; }
+.sig-prev img { max-width: 92%; max-height: 92%; }
+.sig-prev .muted { font-size: 12.5px; background: #fff; padding: 2px 6px; border-radius: 4px; }
+.sig-slot .actions-inline { display: flex; gap: 6px; flex-wrap: wrap; }

@@ -169,6 +169,12 @@
         <ul class="profiles" id="profileList"></ul>
       </div>
       <div class="card">
+        <h3>Signature and stamp</h3>
+        <p class="muted small">Sign or stamp on white paper, then scan it or upload a photo. DocFill cuts out the ink, so the paper becomes transparent. On a form, tick <b>Signature &amp; stamp</b> next to <i>Adjust fields</i> to place them.</p>
+        <div class="sig-grid" id="sigGrid"></div>
+        <input type="file" id="sigFile" accept=".jpg,.jpeg,.png,.pdf,.tif,.tiff,.bmp,.webp,.heic,.heif" hidden>
+      </div>
+      <div class="card">
         <h3>Updates</h3>
         <p class="small" id="updInfo"></p>
         <label class="check"><input type="checkbox" id="updAuto"> Look for a new version when DocFill starts</label>
@@ -205,6 +211,7 @@
           <button class="btn" id="btnZoomFit" title="Fit width">Fit</button>
         </div>
         <div class="tb-group tb-right">
+          <label class="btn sig-toggle" id="sigToggle" title="Show signature and stamp on this form – they are printed and saved in the PDF while ticked"><input type="checkbox" id="sigOn"> Signature &amp; stamp</label>
           <button class="btn" id="btnAdjust" title="Move, resize, add or remove fields of this form">Adjust fields</button>
           <button class="btn" id="btnFromRegister" title="Copy details from a saved certificate">Fill from register…</button>
           <button class="btn" id="btnSave">Save</button>

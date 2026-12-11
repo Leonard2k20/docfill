@@ -159,6 +159,9 @@ def update_template(tid: str, patch: dict[str, Any]) -> dict[str, Any]:
                 tpl[key] = patch[key].strip()[:120] or tpl[key]
         if "fields" in patch:
             tpl["fields"] = normalize_fields(patch["fields"], len(tpl["pages"]))
+        if "sigstamp" in patch:
+            from . import sigstamp
+            tpl["sigstamp"] = sigstamp.clean_config(patch["sigstamp"], len(tpl["pages"]))
         if "pages" in patch:
             # Only the physical page size may be changed by the user.
             for p_new in patch["pages"]:

@@ -301,3 +301,51 @@ def test_updater_with_fake_github(tmp_path, monkeypatch):
     monkeypatch.delenv("DOCFILL_UPDATE_REPO"); monkeypatch.setattr(updater, "REPO_FILE", tmp_path / "none.txt")
     assert updater.check()["configured"] is False
     srv.shutdown()
+
+
+def test_signature_and_stamp(tmp_path):
+    """Ink is cut out of a scan (paper transparent, scanner edge dropped), placed per form and drawn
+    only while ticked; the printer correction moves it like the text."""
+    import io
+
+    import cv2
+    import numpy as np
+    from fastapi.testclient import TestClient
+    from PIL import Image
+
+    from docfill import server, sigstamp
+
+    page = np.full((3508, 2480, 3), (236, 240, 242), np.uint8)          # off-white paper
+    page[:, :25] = (60, 60, 60)                                          # dark scanner edge
+    cv2.putText(page, "D. Prenkaj", (900, 1500), cv2.FONT_HERSHEY_SCRIPT_COMPLEX, 6, (150, 60, 20), 12, cv2.LINE_AA)
+    ok, jpg = cv2.imencode(".jpg", page, [cv2.IMWRITE_JPEG_QUALITY, 92])
+    c = TestClient(server.app)
+    st = c.post("/api/sigstamp/signature", files={"file": ("scan.jpg", jpg.tobytes(), "image/jpeg")}).json()
+    assert st["signature"]["present"] and not st["stamp"]["present"]
+    with Image.open(sigstamp.path("signature")) as im:
+        assert im.mode == "RGBA"
+        a = np.asarray(im)[..., 3]
+        rgb = np.asarray(im)[..., :3][a > 200]
+        assert im.width < 1500 and im.width > 3 * im.height          # cropped to the ink, edge dropped
+        assert (a == 0).mean() > 0.4                                    # paper is transparent
+        assert rgb[:, 2].mean() > rgb[:, 0].mean() + 40                 # blue ink stays blue (RGB)
+    assert c.post("/api/sigstamp/stamp", files={"file": ("x.png", b"", "image/png")}).status_code == 400
+
+    tpl = storage.list_templates()[0] if storage.list_templates() else None
+    if tpl is None:
+        pytest.skip("no template")
+    tid = tpl["id"]
+    cfg = {"on": True, "items": {"signature": {"page": 0, "x": 120, "y": 250, "w": 50, "h": 12}}}
+    t = c.put(f"/api/templates/{tid}", json={"sigstamp": cfg}).json()
+    assert t["sigstamp"]["on"] and t["sigstamp"]["items"]["signature"]["x"] == 120
+    pdf = c.post("/api/export", json={"template_id": tid, "values": {}, "mode": "text_only", "format": "pdf"}).content
+    doc = pymupdf.open(stream=pdf, filetype="pdf")
+    infos = doc[0].get_image_info()
+    assert len(infos) == 1
+    x0, y0, x1, y1 = infos[0]["bbox"]
+    assert abs(x0 * 25.4 / 72 - 120) < 1 and abs(x1 * 25.4 / 72 - 170) < 1
+    off = c.post("/api/export", json={"template_id": tid, "values": {}, "mode": "text_only", "format": "pdf",
+                                      "sigstamp": {"on": False, "items": cfg["items"]}}).content
+    assert len(pymupdf.open(stream=off, filetype="pdf")[0].get_image_info()) == 0
+    c.put(f"/api/templates/{tid}", json={"sigstamp": {"on": False, "items": {}}})
+    assert c.delete("/api/sigstamp/signature").json()["signature"]["present"] is False

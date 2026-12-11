@@ -189,8 +189,10 @@ class PageSource:
 
 def render_pdf(pages: list[PageSource], fields: list[dict[str, Any]], values: dict[str, str], *,
                mode: str = "full", transform: Transform | None = None, background_quality: str = "high",
-               only_page: int | None = None, title: str = "") -> bytes:
-    """mode: "full" (background + entries) or "text_only" (entries for pre-printed paper)."""
+               only_page: int | None = None, title: str = "",
+               images: list[dict[str, Any]] | None = None) -> bytes:
+    """mode: "full" (background + entries) or "text_only" (entries for pre-printed paper).
+    images: signature/stamp overlays {page, x, y, w, h, png} in mm, drawn on top."""
     tf = transform or Transform()
     out = pymupdf.open()
     src_cache: dict[str, pymupdf.Document] = {}
@@ -222,6 +224,12 @@ def render_pdf(pages: list[PageSource], fields: list[dict[str, Any]], values: di
             _draw_field(page, f, str(val), tf, writers)
         for hex_color, tw in writers.items():
             tw.write_text(page, color=_rgb(hex_color))
+        for im in images or []:
+            if im["page"] != pidx:
+                continue
+            r = pymupdf.Rect(tf.x(im["x"]) / MM, tf.y(im["y"]) / MM,
+                             tf.x(im["x"] + im["w"]) / MM, tf.y(im["y"] + im["h"]) / MM)
+            page.insert_image(r, stream=im["png"], keep_proportion=True)
     if out.page_count == 0:
         out.new_page()
     out.set_metadata({"title": title or "DocFill document", "creator": f"{config.APP_NAME} {config.VERSION}",

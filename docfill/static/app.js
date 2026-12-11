@@ -22,6 +22,7 @@ const S = {
   view: "forms", template: null, record: null, fields: [], values: {}, selected: new Set(), page: 0, zoom: 1,
   adjust: false, fonts: [], fontMap: {}, settings: null, mode: "select", dirtyValues: false, dirtyFields: false,
   titleTouched: false, undo: [], redo: [], editing: null, uploadFile: null, propTargets: null,
+  sig: { on: false, items: {} }, sigStatus: null, sigSaving: null,
 };
 
 // ------------------------------------------------------------------ helpers
@@ -573,6 +574,7 @@ async function showSettings() {
     <button class="btn small danger-ghost" data-del="${p.id}">Delete</button></li>`).join("")
     : `<li class="muted">No alignment saved yet – prints use no correction.</li>`;
   $$("#profileList [data-del]").forEach((b) => (b.onclick = async () => { S.settings = await api(`/api/printer-profiles/${b.dataset.del}`, { method: "DELETE" }); showSettings(); }));
+  renderSigGrid();
   $("#dataInfo").innerHTML = `Data folder: <b>${esc(health.data_dir)}</b><br>Text recognition: ${esc(health.ocr_engines.join(", ") || "none")}`;
 }
 function calPaper() { const [w, h] = $("#calPaper").value.split("x").map(Number); return { w, h }; }
@@ -616,6 +618,8 @@ async function openEditor(tpl, rec, { banner = "", adjust = false } = {}) {
   S.fields = tpl.fields.map(normField);
   S.values = rec ? { ...rec.values } : {};
   S.page = 0; S.selected.clear(); S.undo = []; S.redo = []; S.mode = "select";
+  S.sig = { on: !!(tpl.sigstamp && tpl.sigstamp.on), items: { ...((tpl.sigstamp && tpl.sigstamp.items) || {}) } };
+  showSigToggle();
   S.dirtyValues = false; S.dirtyFields = false; S.titleTouched = false;
   await show("editor");
   $("#edForm").textContent = tpl.name;
@@ -627,6 +631,7 @@ async function openEditor(tpl, rec, { banner = "", adjust = false } = {}) {
   await ensureFieldFonts(S.fields);
   await loadPageImage();
   zoomFit();
+  if (S.sig.on) { await loadSigStatus(); if (ensureSigPlaces()) saveSig(); }
   setAdjust(adjust);
   if (!adjust) {
     const first = orderedFields().find((f) => f.kind !== "checkbox" && !S.values[f.id]);
@@ -727,8 +732,114 @@ function render() {
     const empty = !design() && !String(S.values[f.id] ?? f.default ?? "").trim() ? " empty-required" : "";
     boxes.push(`<div class="fbox kind-${f.kind}${sel ? " sel" : ""}${empty}" data-id="${f.id}" style="left:${f.x * s}px;top:${f.y * s}px;width:${f.w * s}px;height:${f.h * s}px" title="${esc(f.name)}"><div class="tag">${esc(f.name || "Field")}</div>${handles}</div>`);
   }
+  if (S.sig.on && S.sigStatus) {
+    for (const k of SIG_KINDS) {
+      const it = S.sig.items[k], st = S.sigStatus[k];
+      if (!it || !st || !st.present || it.page !== S.page) continue;
+      const hs = ["nw", "ne", "se", "sw"].map((h) => `<div class="handle" data-h="${h}"></div>`).join("");
+      boxes.push(`<div class="sbox" data-sig="${k}" style="left:${it.x * s}px;top:${it.y * s}px;width:${it.w * s}px;height:${it.h * s}px" title="${SIG_LABEL[k]} – drag to move, corners to resize">` +
+        `<img src="/api/sigstamp/${k}/image?v=${st.v}" alt=""><div class="tag">${SIG_LABEL[k]}</div>${hs}</div>`);
+    }
+  }
   $("#textLayer").innerHTML = svg.join("");
   $("#boxLayer").innerHTML = boxes.join("");
+}
+
+// ---------------------------------------------------------------- signature & stamp
+const SIG_KINDS = ["signature", "stamp"];
+const SIG_LABEL = { signature: "Signature", stamp: "Stamp" };
+async function loadSigStatus() {
+  try { S.sigStatus = await api("/api/sigstamp"); } catch (_) { S.sigStatus = { signature: { present: false }, stamp: { present: false } }; }
+  return S.sigStatus;
+}
+function showSigToggle() {
+  $("#sigOn").checked = !!S.sig.on;
+  $("#sigToggle").classList.toggle("on", !!S.sig.on);
+}
+// Put each available image at the bottom of the page the first time; follow a replaced image's proportions.
+function ensureSigPlaces() {
+  let changed = false;
+  const p = S.template.pages[S.page] || S.template.pages[0];
+  for (const k of SIG_KINDS) {
+    const st = S.sigStatus && S.sigStatus[k];
+    if (!st || !st.present) continue;
+    const it = S.sig.items[k];
+    if (!it) {
+      let w = k === "stamp" ? 35 : 55, h = w / st.aspect;
+      const maxH = k === "stamp" ? 45 : 25;
+      if (h > maxH) { h = maxH; w = h * st.aspect; }
+      const x = k === "stamp" ? p.width_mm / 2 - 10 - w : p.width_mm / 2 + 10;
+      S.sig.items[k] = { page: S.page, x: round(x), y: round(p.height_mm - 25 - h), w: round(w), h: round(h) };
+      changed = true;
+    } else if (Math.abs(it.w / it.h - st.aspect) > 0.02 * st.aspect) {
+      it.h = round(it.w / st.aspect); changed = true;
+    }
+  }
+  return changed;
+}
+function saveSig() {
+  const tid = S.template.id, body = { sigstamp: S.sig };
+  S.sigSaving = api(`/api/templates/${tid}`, { method: "PUT", json: body })
+    .then((t) => { if (S.template && S.template.id === tid) S.template.sigstamp = t.sigstamp; })
+    .catch((e) => toast("Saving signature and stamp failed: " + e.message, "err", 6000));
+  return S.sigSaving;
+}
+async function toggleSig(on) {
+  if (on) {
+    const st = await loadSigStatus();
+    if (!SIG_KINDS.some((k) => st[k] && st[k].present)) {
+      showSigToggle();
+      if (await confirmBox("No signature or stamp added yet. Add them once under <b>Printer &amp; settings</b> – open it now?", "Open settings")) {
+        if (!isDirty() || (await save(true))) show("settings");
+      }
+      return;
+    }
+    ensureSigPlaces();
+  }
+  S.sig.on = on;
+  showSigToggle();
+  render();
+  saveSig();
+  if (on) $("#statusMsg").textContent = "Drag signature and stamp to their place – corners resize them";
+}
+
+async function renderSigGrid() {
+  const st = await loadSigStatus();
+  const canScan = !!(S.scan && S.scan.status && S.scan.status.supported && S.scan.status.scanners.length);
+  $("#sigGrid").innerHTML = SIG_KINDS.map((k) => {
+    const x = st[k] || {};
+    return `<div class="sig-slot"><b>${SIG_LABEL[k]}</b>
+      <div class="sig-prev">${x.present ? `<img src="/api/sigstamp/${k}/image?v=${x.v}" alt="${SIG_LABEL[k]}">` : `<span class="muted">Not added yet</span>`}</div>
+      <div class="actions-inline">
+        <button class="btn small" data-sig-up="${k}">${x.present ? "Replace…" : "Upload…"}</button>
+        ${canScan ? `<button class="btn small" data-sig-scan="${k}">Scan</button>` : ""}
+        ${x.present ? `<button class="btn small danger-ghost" data-sig-del="${k}">Remove</button>` : ""}
+      </div></div>`;
+  }).join("");
+  $$("[data-sig-up]").forEach((b) => (b.onclick = () => { S.sigKind = b.dataset.sigUp; $("#sigFile").value = ""; $("#sigFile").click(); }));
+  $$("[data-sig-scan]").forEach((b) => (b.onclick = () => scanSig(b.dataset.sigScan, b)));
+  $$("[data-sig-del]").forEach((b) => (b.onclick = async () => {
+    if (!(await confirmBox(`Remove the ${SIG_LABEL[b.dataset.sigDel].toLowerCase()}?`, "Remove"))) return;
+    S.sigStatus = await api(`/api/sigstamp/${b.dataset.sigDel}`, { method: "DELETE" });
+    renderSigGrid();
+  }));
+}
+async function uploadSig(kind, file, name) {
+  const fd = new FormData();
+  fd.append("file", file, name || file.name || "image.jpg");
+  S.sigStatus = await api(`/api/sigstamp/${kind}`, { method: "POST", body: fd });
+  toast(`${SIG_LABEL[kind]} saved`, "ok", 2500);
+  renderSigGrid();
+}
+async function scanSig(kind, btn) {
+  const dev = S.scan.status.scanners[0];
+  btn.disabled = true; btn.textContent = "Scanning…";
+  S.scan.busy = true;
+  try {
+    const r = await api("/api/scan", { method: "POST", json: { scanner: dev.id, paper: "A4", dpi: 300, color: true } });
+    await uploadSig(kind, await r.blob(), "scan.jpg");
+  } catch (e) { toast(e.message, "err", 8000); renderSigGrid(); }
+  finally { S.scan.busy = false; }
 }
 
 // ---------------------------------------------------------------- side lists
@@ -829,6 +940,13 @@ function onPointerDown(ev) {
   if (ev.button !== 0 || ev.target.closest(".inline-edit")) return;
   const pt = pagePoint(ev), handle = ev.target.closest(".handle"), box = ev.target.closest(".fbox");
   if (S.editing) closeInlineEditor(true);
+  const sb = ev.target.closest(".sbox");
+  if (sb && S.mode === "select") {
+    const k = sb.dataset.sig;
+    drag = { type: "sig", kind: k, h: handle ? handle.dataset.h : "", start: pt, orig: { ...S.sig.items[k] }, moved: false };
+    $("#page").setPointerCapture(ev.pointerId);
+    ev.preventDefault(); return;
+  }
   if ((S.mode === "draw" || S.mode === "pick") && design()) {
     drag = { type: S.mode, start: pt, cur: pt };
     $("#page").setPointerCapture(ev.pointerId);
@@ -864,6 +982,22 @@ function onPointerMove(ev) {
   $("#cursorPos").textContent = `x ${pt.x.toFixed(1)} mm   y ${pt.y.toFixed(1)} mm`;
   if (!drag) return;
   const dx = pt.x - drag.start.x, dy = pt.y - drag.start.y;
+  if (drag.type === "sig") {
+    const it = S.sig.items[drag.kind], o = drag.orig;
+    if (!drag.moved && Math.hypot(dx, dy) * scale() < 2) return;
+    drag.moved = true;
+    if (!drag.h) { it.x = round(o.x + dx); it.y = round(o.y + dy); }
+    else {
+      const asp = o.w / o.h, east = drag.h.includes("e"), south = drag.h.includes("s");
+      const w = Math.max(5, o.w + (east ? dx : -dx));
+      const h = w / asp;
+      it.w = round(w); it.h = round(h);
+      it.x = round(east ? o.x : o.x + o.w - w);
+      it.y = round(south ? o.y : o.y + o.h - h);
+    }
+    $("#statusMsg").textContent = `${SIG_LABEL[drag.kind]}: ${it.w.toFixed(1)} × ${it.h.toFixed(1)} mm`;
+    render(); return;
+  }
   if (drag.type === "move") {
     if (!drag.snap && Math.hypot(dx, dy) * scale() < 3) return;
     if (!drag.snap) { snapshot(); drag.snap = true; }
@@ -895,6 +1029,7 @@ function onPointerUp(ev) {
   if (!drag) return;
   const d = drag; drag = null;
   $("#marquee").hidden = true; $("#statusMsg").textContent = "";
+  if (d.type === "sig") { if (d.moved) saveSig(); return; }
   const pt = pagePoint(ev);
   if (d.type === "draw") {
     let r = rectOf(d.start, pt);
@@ -1180,6 +1315,7 @@ setInterval(() => { if (S.view === "editor" && (S.dirtyValues || S.titleTouched)
 // ---------------------------------------------------------------- print
 async function printDialog() {
   if (!(await save(true))) return;
+  if (S.sigSaving) await S.sigSaving;
   const p = S.template.pages[0];
   S.settings = await api("/api/settings");
   const prof = profileFor(p);
@@ -1197,14 +1333,14 @@ async function printDialog() {
     </div><div><img id="pvImg" alt="Preview"></div></div>`;
   const pv = async () => {
     const mode = $("input[name=pmode]:checked").value;
-    const r = await api("/api/preview", { method: "POST", json: { template_id: S.template.id, fields: S.fields, values: S.values, page: 0, dpi: 60, mode } });
+    const r = await api("/api/preview", { method: "POST", json: { template_id: S.template.id, fields: S.fields, values: S.values, page: 0, dpi: 60, mode, sigstamp: S.sig } });
     $("#pvImg").src = URL.createObjectURL(await r.blob());
   };
   let win = null;
   const run = async (download) => {
     const mode = $("input[name=pmode]:checked").value;
     const body = { template_id: S.template.id, fields: S.fields, values: S.values, format: "pdf", mode,
-      profile_id: prof ? prof.id : "", name: S.record ? S.record.title || S.template.name : S.template.name,
+      sigstamp: S.sig, profile_id: prof ? prof.id : "", name: S.record ? S.record.title || S.template.name : S.template.name,
       record_id: S.record ? S.record.id : "", mark_printed: !download && mode === "text_only" };
     if (!download) win = window.open("", "_blank");
     try {
@@ -1288,6 +1424,12 @@ function wire() {
   // editor toolbar
   $("#btnBack").onclick = () => show("forms");
   $("#btnAdjust").onclick = () => setAdjust(!S.adjust);
+  $("#sigOn").onchange = (e) => toggleSig(e.target.checked);
+  $("#sigFile").onchange = async (e) => {
+    const f = e.target.files[0];
+    if (!f || !S.sigKind) return;
+    try { await uploadSig(S.sigKind, f); } catch (err) { toast(err.message, "err", 8000); }
+  };
   $("#btnDoneAdjust").onclick = async () => { if (S.dirtyFields) await save(true); setAdjust(false); toast("Form saved", "ok", 1500); };
   $("#btnFromRegister").onclick = fillFromRegister;
   $("#btnSave").onclick = () => save();

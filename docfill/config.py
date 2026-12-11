@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 APP_NAME = "DocFill"
-VERSION = "1.4.0"
+VERSION = "1.4.1"
 
 PACKAGE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = PACKAGE_DIR / "static"
@@ -47,12 +47,13 @@ DATA_DIR = _default_data_dir()
 TEMPLATES_DIR = DATA_DIR / "templates"
 DOCUMENTS_DIR = DATA_DIR / "documents"
 USER_FONTS_DIR = DATA_DIR / "fonts"
+SIGSTAMP_DIR = DATA_DIR / "signature"
 SETTINGS_FILE = DATA_DIR / "settings.json"
 FONT_CACHE_FILE = DATA_DIR / "font_cache.json"
 
 
 def ensure_dirs() -> None:
-    for d in (DATA_DIR, TEMPLATES_DIR, DOCUMENTS_DIR, USER_FONTS_DIR):
+    for d in (DATA_DIR, TEMPLATES_DIR, DOCUMENTS_DIR, USER_FONTS_DIR, SIGSTAMP_DIR):
         d.mkdir(parents=True, exist_ok=True)
 
 

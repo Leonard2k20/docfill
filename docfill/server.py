@@ -11,7 +11,7 @@ from fastapi import Body, FastAPI, File, Form, HTTPException, Request, UploadFil
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import config, register, render, scanner, storage, updater
+from . import config, register, render, scanner, sigstamp, storage, updater
 from .fonts import registry
 from .imaging import analyze as analyzer
 from .imaging import ocr, typography
@@ -139,6 +139,32 @@ def scan_page(body: dict[str, Any] = Body(default={})) -> Response:
     finally:
         _SCAN["busy"] = False
     return Response(jpg, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
+
+# ------------------------------------------------------- signature and stamp
+@app.get("/api/sigstamp")
+def sigstamp_status() -> dict[str, Any]:
+    return sigstamp.status()
+
+
+@app.get("/api/sigstamp/{kind}/image")
+def sigstamp_image(kind: str) -> FileResponse:
+    p = sigstamp.path(kind)
+    if not p.exists():
+        raise storage.NotFound(kind)
+    return FileResponse(p, media_type="image/png", headers={"Cache-Control": "no-cache"})
+
+
+@app.post("/api/sigstamp/{kind}")
+async def sigstamp_upload(kind: str, file: UploadFile = File(...)) -> dict[str, Any]:
+    data = await file.read()
+    return sigstamp.save(kind, data, file.filename or "")
+
+
+@app.delete("/api/sigstamp/{kind}")
+def sigstamp_delete(kind: str) -> dict[str, Any]:
+    sigstamp.delete(kind)
+    return sigstamp.status()
 
 
 # ------------------------------------------------------------------ updates
@@ -287,6 +313,12 @@ def _template_or_none(tid: str) -> dict[str, Any] | None:
         return None
 
 
+def _sig_images(tpl: dict[str, Any], body: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+    """Signature/stamp to draw: the editor's current state if sent, else what is saved with the form."""
+    cfg = body.get("sigstamp") if body and isinstance(body.get("sigstamp"), dict) else tpl.get("sigstamp")
+    return sigstamp.overlays(cfg, len(tpl["pages"]))
+
+
 def _store_snapshot(rid: str) -> None:
     """Render the certificate as it is now (form + entries) and keep it in the register."""
     rec = register.get(rid)
@@ -295,7 +327,7 @@ def _store_snapshot(rid: str) -> None:
         return
     fields = normalize_fields(tpl["fields"], len(tpl["pages"]))
     pdf = render.render_pdf(storage.page_sources(tpl), fields, rec["values"], mode="full",
-                            title=rec["title"] or tpl["name"])
+                            title=rec["title"] or tpl["name"], images=_sig_images(tpl))
     preview = render.rasterize(pdf, 72, "jpg", page=0)[0]
     register.save_file(rid, pdf, preview)
 
@@ -415,7 +447,8 @@ def preview(body: dict[str, Any] = Body(...)) -> Response:
     page = int(body.get("page", 0))
     dpi = int(min(220, max(50, int(body.get("dpi", 110)))))
     mode = "text_only" if body.get("mode") == "text_only" else "full"
-    pdf = render.render_pdf(storage.page_sources(tpl), fields, values, mode=mode, only_page=page)
+    pdf = render.render_pdf(storage.page_sources(tpl), fields, values, mode=mode, only_page=page,
+                            images=_sig_images(tpl, body))
     png = render.rasterize(pdf, dpi, "png")[0]
     return Response(png, media_type="image/png", headers={"Cache-Control": "no-store"})
 
@@ -435,7 +468,7 @@ def export(body: dict[str, Any] = Body(...)) -> Response:
     pdf = render.render_pdf(storage.page_sources(tpl), fields, values, mode=mode, transform=tf,
                             background_quality=str(body.get("background_quality")
                                                    or settings.get("background_quality", "high")),
-                            title=name)
+                            title=name, images=_sig_images(tpl, body))
     if fmt == "pdf":
         return Response(pdf, media_type="application/pdf",
                         headers={"Content-Disposition": f'inline; filename="{_safe_filename(name, "pdf")}"'})
