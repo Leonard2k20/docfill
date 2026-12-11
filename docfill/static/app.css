@@ -363,9 +363,13 @@ label.check { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
 label.check input { width: auto; }
 
 /* signature & stamp */
-.sig-toggle { display: inline-flex; flex-direction: row; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; }
-.sig-toggle input { margin: 0; }
-.sig-toggle.on { background: var(--accent-soft); border-color: var(--accent); }
+.sig-toggle { display: inline-flex; flex-direction: row; align-items: center; gap: 8px; cursor: pointer; white-space: nowrap; color: var(--text); font-size: 13.5px; }
+.sig-toggle input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
+.sig-toggle .sw { position: relative; width: 28px; height: 16px; border-radius: 8px; background: #c9ced6; transition: background .15s; flex: none; }
+.sig-toggle .sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff; transition: transform .15s; }
+.sig-toggle.on .sw { background: var(--accent); }
+.sig-toggle.on .sw::after { transform: translateX(12px); }
+.sig-toggle input:focus-visible + .sw { outline: 2px solid var(--accent-soft); outline-offset: 2px; }
 .sbox { position: absolute; cursor: move; border: 1px dashed rgba(42,122,184,.7); z-index: 2; }
 .sbox img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
 .sbox .tag { position: absolute; left: -1px; bottom: 100%; font: 10.5px/1.2 var(--font); background: var(--field); color: #fff; padding: 1px 5px; border-radius: 3px 3px 0 0; white-space: nowrap; pointer-events: none; display: none; }

@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import Body, FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import HTMLResponse, FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from . import config, register, render, scanner, sigstamp, storage, updater
@@ -517,8 +517,12 @@ def delete_profile(pid: str) -> dict[str, Any]:
 
 # ------------------------------------------------------------------ static
 @app.get("/")
-def index() -> FileResponse:
-    return FileResponse(config.STATIC_DIR / "index.html", headers={"Cache-Control": "no-cache"})
+def index() -> HTMLResponse:
+    # Version in the file names, so the window never mixes a new page with an old cached style or script.
+    html = (config.STATIC_DIR / "index.html").read_text(encoding="utf-8")
+    for name in ("app.css", "app.js"):
+        html = html.replace(f"/static/{name}\"", f"/static/{name}?v={config.VERSION}\"")
+    return HTMLResponse(html, headers={"Cache-Control": "no-cache"})
 
 
 app.mount("/static", StaticFiles(directory=str(config.STATIC_DIR)), name="static")

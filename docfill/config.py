@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 APP_NAME = "DocFill"
-VERSION = "1.4.2"
+VERSION = "1.4.3"
 
 PACKAGE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = PACKAGE_DIR / "static"
