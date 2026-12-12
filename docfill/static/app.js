@@ -736,13 +736,39 @@ function render() {
     for (const k of SIG_KINDS) {
       const it = S.sig.items[k], st = S.sigStatus[k];
       if (!it || !st || !st.present || it.page !== S.page) continue;
-      const hs = ["nw", "ne", "se", "sw"].map((h) => `<div class="handle" data-h="${h}"></div>`).join("");
-      boxes.push(`<div class="sbox" data-sig="${k}" style="left:${it.x * s}px;top:${it.y * s}px;width:${it.w * s}px;height:${it.h * s}px" title="${SIG_LABEL[k]} – drag to move, corners to resize">` +
+      const hs = ["nw", "ne", "se", "sw"].map((h) => `<div class="handle" data-h="${h}"></div>`).join("") +
+        `<div class="handle rot" data-h="rot" title="Drag to rotate – double-click to straighten"></div>`;
+      boxes.push(`<div class="sbox${S.sigSel === k ? " sel" : ""}" data-sig="${k}" style="left:${it.x * s}px;top:${it.y * s}px;width:${it.w * s}px;height:${it.h * s}px;transform:rotate(${it.rot || 0}deg)" title="${SIG_LABEL[k]} – drag to move, corners to resize, round handle to rotate">` +
         `<img src="/api/sigstamp/${k}/image?v=${st.v}" alt=""><div class="tag">${SIG_LABEL[k]}</div>${hs}</div>`);
     }
   }
+  const sel = S.sig.on && S.sigSel && S.sig.items[S.sigSel];
+  if (sel && sel.page === S.page && S.sigStatus && S.sigStatus[S.sigSel] && S.sigStatus[S.sigSel].present) {
+    const r = sel.rot || 0, rad = r * Math.PI / 180;
+    const bh = sel.w * Math.abs(Math.sin(rad)) + sel.h * Math.abs(Math.cos(rad));
+    const bw = sel.w * Math.abs(Math.cos(rad)) + sel.h * Math.abs(Math.sin(rad));
+    const left = (sel.x + sel.w / 2 - bw / 2) * s, top = (sel.y + sel.h / 2 + bh / 2) * s + 10;
+    boxes.push(`<div class="sbar" style="left:${left}px;top:${top}px">` +
+      `<b>${SIG_LABEL[S.sigSel]}</b>` +
+      `<label>Size <input type="number" id="sbSize" min="10" max="500" step="5" value="${Math.round(sel.w / sigBaseW(S.sigSel) * 100)}"> %</label>` +
+      `<label>Angle <input type="number" id="sbRot" min="-180" max="180" step="1" value="${r}"> °</label>` +
+      `<button class="btn small" id="sbReset" title="Original size, straight">Reset</button>` +
+      `<button class="btn small" id="sbClose" title="Close" aria-label="Close">×</button></div>`);
+  }
   $("#textLayer").innerHTML = svg.join("");
   $("#boxLayer").innerHTML = boxes.join("");
+  if (sel && $("#sbSize")) {
+    const apply = (w, rot) => {
+      const it = S.sig.items[S.sigSel], asp = it.w / it.h, cx = it.x + it.w / 2, cy = it.y + it.h / 2;
+      if (w != null) { it.w = round(Math.max(5, w)); it.h = round(it.w / asp); it.x = round(cx - it.w / 2); it.y = round(cy - it.h / 2); }
+      if (rot != null) it.rot = Math.round((((rot + 180) % 360 + 360) % 360 - 180) * 10) / 10;
+      render(); saveSig();
+    };
+    $("#sbSize").onchange = (e) => { const v = parseFloat(e.target.value); if (v > 0) apply(sigBaseW(S.sigSel) * v / 100, null); };
+    $("#sbRot").onchange = (e) => { const v = parseFloat(e.target.value); if (!isNaN(v)) apply(null, v); };
+    $("#sbReset").onclick = () => apply(sigBaseW(S.sigSel), 0);
+    $("#sbClose").onclick = () => { S.sigSel = null; render(); };
+  }
 }
 
 // ---------------------------------------------------------------- signature & stamp
@@ -751,6 +777,15 @@ const SIG_LABEL = { signature: "Signature", stamp: "Stamp" };
 async function loadSigStatus() {
   try { S.sigStatus = await api("/api/sigstamp"); } catch (_) { S.sigStatus = { signature: { present: false }, stamp: { present: false } }; }
   return S.sigStatus;
+}
+// 100 % = the size it gets when first placed
+function sigBaseW(k) {
+  const st = S.sigStatus && S.sigStatus[k];
+  if (!st || !st.aspect) return 50;
+  let w = k === "stamp" ? 35 : 55;
+  const maxH = k === "stamp" ? 45 : 25;
+  if (w / st.aspect > maxH) w = maxH * st.aspect;
+  return w;
 }
 function showSigToggle() {
   $("#sigOn").checked = !!S.sig.on;
@@ -940,9 +975,12 @@ function onPointerDown(ev) {
   if (ev.button !== 0 || ev.target.closest(".inline-edit")) return;
   const pt = pagePoint(ev), handle = ev.target.closest(".handle"), box = ev.target.closest(".fbox");
   if (S.editing) closeInlineEditor(true);
+  if (ev.target.closest(".sbar")) return;
   const sb = ev.target.closest(".sbox");
+  if (!sb && S.sigSel) { S.sigSel = null; render(); }
   if (sb && S.mode === "select") {
     const k = sb.dataset.sig;
+    if (S.sigSel !== k) { S.sigSel = k; render(); }
     drag = { type: "sig", kind: k, h: handle ? handle.dataset.h : "", start: pt, orig: { ...S.sig.items[k] }, moved: false };
     $("#page").setPointerCapture(ev.pointerId);
     ev.preventDefault(); return;
@@ -987,7 +1025,21 @@ function onPointerMove(ev) {
     if (!drag.moved && Math.hypot(dx, dy) * scale() < 2) return;
     drag.moved = true;
     if (!drag.h) { it.x = round(o.x + dx); it.y = round(o.y + dy); }
-    else {
+    else if (drag.h === "rot") {
+      const cx = o.x + o.w / 2, cy = o.y + o.h / 2;
+      let a = Math.atan2(pt.x - cx, cy - pt.y) * 180 / Math.PI;     // 0° = handle straight up
+      if (Math.abs(a) < 2) a = 0;
+      it.rot = Math.round(a * 10) / 10;
+      $("#statusMsg").textContent = `${SIG_LABEL[drag.kind]}: rotated ${it.rot.toFixed(1)}°`;
+      render(); return;
+    } else if (o.rot) {
+      // turned: resize around the centre, along the image's own axes
+      const r = o.rot * Math.PI / 180, lx = dx * Math.cos(r) + dy * Math.sin(r);
+      const asp = o.w / o.h, east = drag.h.includes("e");
+      const w = Math.max(5, o.w + 2 * (east ? lx : -lx)), h = w / asp;
+      it.w = round(w); it.h = round(h);
+      it.x = round(o.x + (o.w - w) / 2); it.y = round(o.y + (o.h - h) / 2);
+    } else {
       const asp = o.w / o.h, east = drag.h.includes("e"), south = drag.h.includes("s");
       const w = Math.max(5, o.w + (east ? dx : -dx));
       const h = w / asp;
@@ -1425,6 +1477,12 @@ function wire() {
   $("#btnBack").onclick = () => show("forms");
   $("#btnAdjust").onclick = () => setAdjust(!S.adjust);
   $("#sigOn").onchange = (e) => toggleSig(e.target.checked);
+  $("#page").addEventListener("dblclick", (e) => {
+    const h = e.target.closest(".handle.rot"), sb = h && h.closest(".sbox");
+    if (!sb) return;
+    e.stopPropagation(); e.preventDefault();
+    S.sig.items[sb.dataset.sig].rot = 0; render(); saveSig();
+  }, true);
   $("#sigFile").onchange = async (e) => {
     const f = e.target.files[0];
     if (!f || !S.sigKind) return;

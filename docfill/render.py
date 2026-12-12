@@ -20,7 +20,7 @@ from typing import Any, Callable
 
 import pymupdf
 
-from . import config
+from . import config, sigstamp
 from .fonts import registry
 from .models import is_checked
 
@@ -227,8 +227,8 @@ def render_pdf(pages: list[PageSource], fields: list[dict[str, Any]], values: di
         for im in images or []:
             if im["page"] != pidx:
                 continue
-            r = pymupdf.Rect(tf.x(im["x"]) / MM, tf.y(im["y"]) / MM,
-                             tf.x(im["x"] + im["w"]) / MM, tf.y(im["y"] + im["h"]) / MM)
+            bx, by, bw, bh = sigstamp.rotated_box(im["x"], im["y"], im["w"], im["h"], im.get("rot", 0))
+            r = pymupdf.Rect(tf.x(bx) / MM, tf.y(by) / MM, tf.x(bx + bw) / MM, tf.y(by + bh) / MM)
             page.insert_image(r, stream=im["png"], keep_proportion=True)
     if out.page_count == 0:
         out.new_page()

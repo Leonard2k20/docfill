@@ -357,3 +357,16 @@ def test_update_launch_command():
     line = updater._detached_command([r"C:\Users\Leo Test\AppData\Local\DocFill\updates\DocFill-1.4.2-Setup.exe", "/SILENT"])
     assert line == r'cmd /c ping -n 4 127.0.0.1 >nul & "C:\Users\Leo Test\AppData\Local\DocFill\updates\DocFill-1.4.2-Setup.exe" /SILENT'
     assert '\\"' not in line
+
+
+def test_signature_rotation():
+    """A turned stamp keeps its centre; the drawn box is the turned outline."""
+    from docfill import sigstamp
+    assert sigstamp.clean_config({"on": 1, "items": {"stamp": {"x": 10, "y": 10, "w": 40, "h": 20, "rot": 270}}}, 1)["items"]["stamp"]["rot"] == -90
+    x, y, w, h = sigstamp.rotated_box(10, 10, 40, 20, 90)
+    assert (round(x, 6), round(y, 6), round(w, 6), round(h, 6)) == (20, 0, 20, 40)
+    import io
+    from PIL import Image
+    buf = io.BytesIO(); Image.new("RGBA", (40, 20), (0, 0, 255, 255)).save(buf, "PNG")
+    with Image.open(io.BytesIO(sigstamp._rotated(buf.getvalue(), 90))) as im:
+        assert im.size == (20, 40)

@@ -108,6 +108,27 @@ def extract(bgr: np.ndarray) -> bytes:
     return buf.getvalue()
 
 
+def _rotated(png: bytes, deg: float) -> bytes:
+    """Turn the image clockwise by deg (as on screen), growing the canvas so nothing is cut."""
+    if not deg:
+        return png
+    with Image.open(io.BytesIO(png)) as im:
+        out = im.convert("RGBA").rotate(-deg, resample=Image.BICUBIC, expand=True)
+    buf = io.BytesIO()
+    out.save(buf, "PNG")
+    return buf.getvalue()
+
+
+def rotated_box(x: float, y: float, w: float, h: float, deg: float) -> tuple[float, float, float, float]:
+    """Bounding box (x, y, w, h) of the box turned about its centre."""
+    import math
+    r = math.radians(deg)
+    c, s = abs(math.cos(r)), abs(math.sin(r))
+    W, H = w * c + h * s, w * s + h * c
+    cx, cy = x + w / 2, y + h / 2
+    return cx - W / 2, cy - H / 2, W, H
+
+
 def clean_config(cfg: Any, n_pages: int) -> dict[str, Any]:
     """Placement per form: {"on": bool, "items": {kind: {page, x, y, w, h}}} in mm."""
     cfg = cfg if isinstance(cfg, dict) else {}
@@ -120,7 +141,8 @@ def clean_config(cfg: Any, n_pages: int) -> dict[str, Any]:
             items[k] = {"page": min(max(int(it.get("page", 0)), 0), max(n_pages - 1, 0)),
                         "x": round(float(it["x"]), 2), "y": round(float(it["y"]), 2),
                         "w": round(min(max(float(it["w"]), 3.0), 600.0), 2),
-                        "h": round(min(max(float(it["h"]), 3.0), 600.0), 2)}
+                        "h": round(min(max(float(it["h"]), 3.0), 600.0), 2),
+                        "rot": round(((float(it.get("rot", 0) or 0) + 180) % 360) - 180, 1)}
         except (KeyError, TypeError, ValueError):
             continue
     return {"on": bool(cfg.get("on")), "items": items}
@@ -135,5 +157,5 @@ def overlays(cfg: Any, n_pages: int) -> list[dict[str, Any]]:
     for k, it in c["items"].items():
         p = path(k)
         if p.exists():
-            out.append(it | {"png": p.read_bytes()})
+            out.append(it | {"png": _rotated(p.read_bytes(), it["rot"])})
     return out
